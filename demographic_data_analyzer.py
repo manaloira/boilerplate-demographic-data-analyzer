@@ -1,90 +1,49 @@
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
+import seaborn as sns
+
+df = pd.read_csv(Path(__file__).with_name("medical_examination.csv"))
+bmi = df["weight"] / (df["height"] / 100) ** 2
+df["overweight"] = (bmi > 25).astype(int)
+for column in ["cholesterol", "gluc"]:
+    df[column] = (df[column] > 1).astype(int)
 
 
-def calculate_demographic_data(print_data=True):
-    # Read data from file
-    df = pd.read_csv('adult.data.csv', skipinitialspace=True)
-
-    # Count the number of people of each race
-    race_count = df['race'].value_counts()
-
-    # Average age of men
-    average_age_men = round(df.loc[df['sex'] == 'Male', 'age'].mean(), 1)
-
-    # Percentage of people with a Bachelor's degree
-    percentage_bachelors = round(
-        (df['education'] == 'Bachelors').mean() * 100, 1
+def draw_cat_plot():
+    """Compare counts of six indicators by cardiovascular disease status."""
+    indicators = ["active", "alco", "cholesterol", "gluc", "overweight", "smoke"]
+    data = df.melt(id_vars="cardio", value_vars=indicators)
+    grid = sns.catplot(
+        data=data, x="variable", hue="value", col="cardio", kind="count",
+        order=indicators, height=4.5, aspect=1.45, palette="colorblind"
     )
+    grid.set_axis_labels("variable", "total")
+    grid.figure.savefig("catplot.png", dpi=150, bbox_inches="tight")
+    return grid.figure
 
-    # People with and without advanced education
-    advanced_degrees = ['Bachelors', 'Masters', 'Doctorate']
 
-    higher_education = df[df['education'].isin(advanced_degrees)]
-    lower_education = df[~df['education'].isin(advanced_degrees)]
+def draw_heat_map():
+    """Plot correlations after filtering blood pressure and body measurements."""
+    keep = df["ap_lo"] <= df["ap_hi"]
+    for column in ["height", "weight"]:
+        low, high = df[column].quantile([0.025, 0.975])
+        keep &= df[column].between(low, high)
 
-    # Percentage with salary >50K
-    higher_education_rich = round(
-        (higher_education['salary'] == '>50K').mean() * 100, 1
+    corr = df.loc[keep].corr()
+    mask = np.triu(np.ones_like(corr, dtype=bool))
+    fig, ax = plt.subplots(figsize=(12, 10))
+    sns.heatmap(
+        corr, mask=mask, annot=True, fmt=".1f", center=0, cmap="vlag",
+        square=True, linewidths=0.5, cbar_kws={"shrink": 0.7}, ax=ax
     )
+    fig.tight_layout()
+    fig.savefig("heatmap.png", dpi=150)
+    return fig
 
-    lower_education_rich = round(
-        (lower_education['salary'] == '>50K').mean() * 100, 1
-    )
 
-    # Minimum number of hours worked per week
-    min_work_hours = df['hours-per-week'].min()
-
-    # People working the minimum number of hours
-    num_min_workers = df[df['hours-per-week'] == min_work_hours]
-
-    # Percentage of minimum-hour workers earning >50K
-    rich_percentage = round(
-        (num_min_workers['salary'] == '>50K').mean() * 100, 1
-    )
-
-    # Calculate percentage of high earners per country
-    country_percentage = (
-        df['salary'].eq('>50K')
-        .groupby(df['native-country'])
-        .mean() * 100
-    )
-
-    highest_earning_country = country_percentage.idxmax()
-    highest_earning_country_percentage = round(
-        country_percentage.max(), 1
-    )
-
-    # Most popular occupation among high earners in India
-    top_IN_occupation = df.loc[
-        (df['native-country'] == 'India') &
-        (df['salary'] == '>50K'),
-        'occupation'
-    ].value_counts().idxmax()
-
-    # DO NOT MODIFY BELOW THIS LINE
-
-    if print_data:
-        print("Number of each race:\n", race_count)
-        print("Average age of men:", average_age_men)
-        print(f"Percentage with Bachelors degrees: {percentage_bachelors}%")
-        print(f"Percentage with higher education that earn >50K: {higher_education_rich}%")
-        print(f"Percentage without higher education that earn >50K: {lower_education_rich}%")
-        print(f"Min work time: {min_work_hours} hours/week")
-        print(f"Percentage of rich among those who work fewest hours: {rich_percentage}%")
-        print("Country with highest percentage of rich:", highest_earning_country)
-        print(f"Highest percentage of rich people in country: {highest_earning_country_percentage}%")
-        print("Top occupations in India:", top_IN_occupation)
-
-    return {
-        'race_count': race_count,
-        'average_age_men': average_age_men,
-        'percentage_bachelors': percentage_bachelors,
-        'higher_education_rich': higher_education_rich,
-        'lower_education_rich': lower_education_rich,
-        'min_work_hours': min_work_hours,
-        'rich_percentage': rich_percentage,
-        'highest_earning_country': highest_earning_country,
-        'highest_earning_country_percentage':
-        highest_earning_country_percentage,
-        'top_IN_occupation': top_IN_occupation
-    }
+if __name__ == "__main__":
+    draw_cat_plot()
+    draw_heat_map()
